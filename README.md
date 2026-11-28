@@ -64,10 +64,35 @@ Details and how they relate to the threat model: [docs/threat-model.md](docs/thr
 
 In parallel: clarify liability with a lawyer before Peoples becomes concrete.
 
+## Licensing & business model
+
+Aureka sells **storage and operation** (the Cloud nodes, SLA, support), not the software.
+
+| Component | Repository | License |
+|---|---|---|
+| Client (desktop, CLI, core library) | `graviton` (this repo) | AGPL-3.0-only |
+| Node software (storage node, audits) | `graviton` (this repo) | AGPL-3.0-only |
+| Protocol (shard format, Merkle challenges, coordinator interface) | `graviton` (this repo) | AGPL-3.0-only |
+| Coordinator (credits, reputation, billing, matchmaking) | `graviton-coordinator` (separate, private for now) | proprietary for now |
+
+Why this split:
+
+- **Everything that touches user data is open.** Encryption, erasure coding and the node software must be auditable, otherwise "no node can read your data" is just a promise.
+- **AGPL instead of a permissive license.** Anyone who runs a modified version as a network service must publish their changes. This keeps a large provider from turning Graviton into a closed service.
+- **The coordinator can stay closed at little cost to trust.** Per the [threat model](docs/threat-model.md), the coordinator is "honest but curious", never sees plaintext, and **restore must work without it**. Closing it protects the operational business, not the user's data.
+- **Opening later is easy, closing later is not.** The coordinator can be published at any time; the reverse is practically impossible.
+
+The coordinator is reached only through a **documented interface** that is part of the open protocol (to be specified in `docs/`). This keeps the client and node software independent of Aureka's implementation and allows alternative coordinators.
+
+Open points: a contributor license agreement (CLA) or DCO for outside contributions; "only" vs. "or-later" for the AGPL version.
+
+Copyright (C) 2026 Aureka (aurekasystems). Licensed under the GNU Affero General Public License v3.0, see [LICENSE](LICENSE).
+
 ## Repository layout
 
 ```
 README.md                     This overview
+LICENSE                       GNU AGPL-3.0
 docs/threat-model.md          Threat and trust model (1 page)
 docs/architecture-desktop.md  Desktop client sketch (Tauri)
 ```
