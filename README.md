@@ -1,1 +1,73 @@
-# graviton
+# Graviton
+
+> Codename for **aureka.space**. Status: **concept phase**. No product code in this repo yet.
+
+Graviton is a distributed, end-to-end encrypted backup system. Backups are encrypted on the user's own device, split into shards with erasure coding, and spread across three tiers of storage nodes. No node ever sees plaintext, and no single tier is required on its own.
+
+## The problem
+
+- **Local backups** are lost when the house burns down (or through theft, ransomware, water damage).
+- **Cloud backups** are lost when the provider locks the account, goes bankrupt or shuts the service down.
+- Anyone who has only one of the two can lose everything.
+
+## The idea
+
+Users share storage with each other. Backups are distributed across many nodes, similar to RAID. Everything is encrypted client-side; nodes only store random-looking data.
+
+### Three tiers
+
+| Tier | Role | Covers |
+|---|---|---|
+| **Friends** | People you trust and can call. Fast restore (even via USB drive), key backup. | Provider failure, account lockout |
+| **Peoples** | Everyone contributes some throttled storage and gets space in return, without obligation. Many nodes, widely distributed, verified by audits. | Local disasters, loss of individual friends |
+| **Cloud** | Rented nodes, location selectable (AT/DE/CH). Provide availability and are the business model. | Churn, availability, SLA |
+
+**Guiding principle: no tier may be required on its own.**
+
+Example (not fixed): erasure coding **6-of-12**, distributed as 3 shards with Friends, 5 with Peoples, 4 in the Cloud. If an entire tier fails, at least 7 shards remain and the backup can be restored.
+
+## Decisions so far
+
+- **No blockchain.** A signed credit ledger at the coordinator is sufficient.
+- **Proofs of storage:** Merkle challenges on random blocks with a time limit. Verification can be done by a third party, not only by the owner. Results feed into reputation (uptime × GB).
+- **No convergent encryption.** A random key per file. Metadata (file names, structure, sizes where possible) is encrypted as well.
+- **Desktop client:** Tauri (Rust core + web UI), structured like kDrive but not a fork. See [docs/architecture-desktop.md](docs/architecture-desktop.md).
+
+Idea, not yet decided: **key recovery via Shamir Secret Sharing** among Friends.
+
+## Market
+
+Consumer-only is probably not viable (Wuala, Symform and Space Monkey were shut down, Cubbit pivoted to business customers). Graviton is strong
+
+- as part of the **Aureka Sovereign Suite**, e.g. as a backup target for Photon,
+- for **SMEs in the DACH region**, driven by NIS2 and digital sovereignty.
+
+Public page: [aureka.space](https://aureka.space) → `aureka.at/products/space`.
+
+## Open fundamental questions
+
+1. Where does the shard index live without becoming a single point of failure itself?
+2. Are credits settled across tiers?
+3. Are cloud nodes provided only by Aureka, or also by Infomaniak, Hetzner and other S3 providers?
+4. Who is liable when storing third-party encrypted data that might be illegal (AT/EU, as a sole proprietorship / e.U.)? → clarify with a lawyer early.
+5. How is the key recovered?
+
+Details and how they relate to the threat model: [docs/threat-model.md](docs/threat-model.md).
+
+## Approach: inside out
+
+1. **Threat and trust model** (one page) → [docs/threat-model.md](docs/threat-model.md) ← *we are here*
+2. **Friends-only prototype:** encrypt, erasure-code, distribute to 3–5 own nodes connected via Headscale (solves CGNAT for now). No reputation, no credits, no defense against strangers.
+3. **Test restore and repair:** shut down nodes, verify restore and redistribution. This shows whether the concept holds.
+4. **Evaluate reuse:** Tahoe-LAFS (splitting + distribution), Garage, restic/Kopia as a possible foundation.
+5. **Only then Cloud, Peoples last.** Peoples is the hardest tier (audits, Sybil attacks, churn).
+
+In parallel: clarify liability with a lawyer before Peoples becomes concrete.
+
+## Repository layout
+
+```
+README.md                     This overview
+docs/threat-model.md          Threat and trust model (1 page)
+docs/architecture-desktop.md  Desktop client sketch (Tauri)
+```
