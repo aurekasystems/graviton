@@ -1,69 +1,69 @@
-# Desktop-Client: Architekturskizze
+# Desktop Client: Architecture Sketch
 
-> Entwurf. Noch keine Implementierung. Der Client wird erst nach dem Friends-Prototyp (CLI) konkret.
+> Draft. No implementation yet. The client becomes concrete only after the Friends prototype (CLI).
 
-## Entscheidung
+## Decision
 
-**Tauri** (Rust-Kern + Web-UI). Gründe:
+**Tauri** (Rust core + web UI). Reasons:
 
-- Kryptografie, Erasure Coding und Netzwerk in Rust, eine Codebasis für Linux, macOS und Windows.
-- Kleine Binaries und geringer Speicherbedarf gegenüber Electron, wichtig für einen dauerhaft laufenden Hintergrunddienst.
-- Die UI kann Web-Technik aus der Sovereign Suite wiederverwenden.
+- Cryptography, erasure coding and networking in Rust; one codebase for Linux, macOS and Windows.
+- Small binaries and low memory footprint compared to Electron, which matters for a permanently running background service.
+- The UI can reuse web technology from the Sovereign Suite.
 
-Die Struktur orientiert sich an **kDrive** (Infomaniak): Hintergrund-Sync-Dienst, Tray-Icon, Einstellungsfenster, optionale Explorer-Integration. **Kein Fork**, nur das Bedienkonzept als Vorbild.
+The structure follows **kDrive** (Infomaniak): background sync service, tray icon, settings window, optional file-manager integration. **Not a fork**, only the UX concept as a reference.
 
-## Bausteine
+## Components
 
 ```
 ┌───────────────────────────────────────────────┐
-│  Tauri-App (UI-Prozess)                       │
-│  ├─ Tray-Icon + Menü (Status, Pause, Öffnen)  │
-│  ├─ Einstellungen (Web-UI)                    │
-│  │   Ordner, Stufen/Knoten, Schlüssel,        │
-│  │   Bandbreite, Zeitplan                     │
-│  └─ Restore-Assistent                         │
+│  Tauri app (UI process)                       │
+│  ├─ Tray icon + menu (status, pause, open)    │
+│  ├─ Settings (web UI)                         │
+│  │   folders, tiers/nodes, keys,              │
+│  │   bandwidth, schedule                      │
+│  └─ Restore wizard                            │
 └───────────────┬───────────────────────────────┘
-                │ lokale IPC (Socket / Named Pipe)
+                │ local IPC (socket / named pipe)
 ┌───────────────▼───────────────────────────────┐
-│  graviton-agent (Rust, Hintergrunddienst)     │
-│  ├─ Watcher (Dateiänderungen, Snapshots)      │
-│  ├─ Chunking + Verschlüsselung (pro Datei)    │
-│  ├─ Erasure Coding (k-von-n)                  │
-│  ├─ Placement (Verteilung auf Stufen/Knoten)  │
-│  ├─ Transport (Headscale/WireGuard, später    │
-│  │   S3 für Cloud-Knoten)                     │
-│  ├─ Index (verschlüsselt, lokal + verteilt)   │
-│  ├─ Repair (fehlende Teile neu verteilen)     │
-│  └─ Audit-Antworten (Merkle-Challenges)       │
+│  graviton-agent (Rust, background service)    │
+│  ├─ Watcher (file changes, snapshots)         │
+│  ├─ Chunking + encryption (per file)          │
+│  ├─ Erasure coding (k-of-n)                   │
+│  ├─ Placement (distribution across tiers)     │
+│  ├─ Transport (Headscale/WireGuard, later     │
+│  │   S3 for cloud nodes)                      │
+│  ├─ Index (encrypted, local + distributed)    │
+│  ├─ Repair (redistribute missing shards)      │
+│  └─ Audit responses (Merkle challenges)       │
 └───────────────┬───────────────────────────────┘
                 │
 ┌───────────────▼───────────────────────────────┐
-│  graviton-core (Rust-Bibliothek)              │
-│  Gemeinsam genutzt von Agent, CLI, Tauri      │
+│  graviton-core (Rust library)                 │
+│  Shared by agent, CLI and Tauri app           │
 └───────────────────────────────────────────────┘
 
-Optional: Explorer-Integration
+Optional: file-manager integration
   macOS File Provider / Windows Cloud Files API /
-  Overlay-Icons unter Linux (Nautilus/Dolphin)
+  overlay icons on Linux (Nautilus/Dolphin)
 ```
 
-## Grundsätze
+## Principles
 
-- **Agent läuft ohne UI.** Die Tauri-App ist nur Steuerung und Anzeige. Backups laufen weiter, wenn das Fenster zu ist, und der Agent kann auch headless (Server, NAS) betrieben werden.
-- **Ein Kern, mehrere Oberflächen.** `graviton-core` enthält die gesamte Logik; Agent, CLI (für den Prototyp) und Desktop-App sind dünne Hüllen.
-- **Schlüssel verlassen den Agent nie im Klartext.** Speicherung im OS-Schlüsselbund (Keychain, Credential Manager, Secret Service).
-- **Gedrosselt per Default.** Bandbreite und Speicherbeitrag für Peoples sind begrenzt und zeitplanbar.
-- **Speicherknoten-Rolle optional.** Derselbe Agent kann zugleich Teile anderer speichern (Friends/Peoples), abschaltbar.
+- **The agent runs without the UI.** The Tauri app is only control and display. Backups continue when the window is closed, and the agent can also run headless (server, NAS).
+- **One core, several frontends.** `graviton-core` contains all logic; agent, CLI (for the prototype) and desktop app are thin shells.
+- **Keys never leave the agent in plaintext.** Stored in the OS keychain (Keychain, Credential Manager, Secret Service).
+- **Throttled by default.** Bandwidth and storage contribution for Peoples are capped and schedulable.
+- **Storage node role is optional.** The same agent can also store other users' shards (Friends/Peoples); can be switched off.
 
-## Reihenfolge
+## Order
 
-1. `graviton-core` + CLI für den Friends-Prototyp.
-2. `graviton-agent` als Dienst (systemd, launchd, Windows-Dienst).
-3. Tauri-App mit Tray und Einstellungen.
-4. Explorer-Integration zuletzt, nur wenn Bedarf.
+1. `graviton-core` + CLI for the Friends prototype.
+2. `graviton-agent` as a service (systemd, launchd, Windows service).
+3. Tauri app with tray and settings.
+4. File-manager integration last, only if needed.
 
-## Offen
+## Open
 
-- IPC-Protokoll (z. B. JSON-RPC über lokalen Socket vs. gRPC).
-- Code-Signing und Auto-Update (Tauri-Updater, Notarisierung macOS).
-- Ob die Restore-Ansicht als „virtuelles Laufwerk“ (wie kDrive Lite Sync) oder nur als Assistent umgesetzt wird.
+- IPC protocol (e.g. JSON-RPC over local socket vs. gRPC).
+- Code signing and auto-update (Tauri updater, macOS notarization).
+- Whether restore is exposed as a "virtual drive" (like kDrive Lite Sync) or only as a wizard.
