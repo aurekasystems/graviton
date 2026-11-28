@@ -14,13 +14,21 @@
 
 ## 2. Guarantees
 
-1. **Confidentiality:** No storage node, coordinator or Aureka employee can read contents or metadata. Encryption happens exclusively on the user's device, with a random key per file (no convergent encryption, so no confirmation attacks of the form "is file X stored here?").
+1. **Confidentiality:** No storage node, coordinator or Aureka employee can read contents or metadata. Encryption happens exclusively on the user's device, with random keys and random nonces, using one random master key per repository and no cross-user deduplication (no convergent encryption, so no confirmation attacks of the form "is file X stored here?").
 2. **Integrity:** Any tampering with a shard is detected on restore (authenticated encryption, hash tree over the shards).
 3. **Recoverability:** A backup remains recoverable as long as at least *k* of *n* shards are reachable, and the placement scheme ensures that the **total loss of any one tier** (Friends, Peoples or Cloud) is survivable.
 4. **Independence:** No single provider, including Aureka, can prevent access to backups through account lockout, insolvency or shutdown. *(Depends on open question 1, the index.)*
 5. **Verifiability:** Whether a node still holds its shards can be checked via time-limited Merkle challenges, including by third parties.
 
 **Not guaranteed:** anonymity towards the coordinator (it knows accounts and node IPs), hiding the total size of a backup, protection of an already compromised endpoint.
+
+### Key model (decided 2026-11-28)
+
+- **One random master key per repository** (restic repository format), random nonces per blob, chunk IDs and index encrypted. No convergent encryption and no cross-user deduplication, so confirmation attacks stay impossible.
+- **Why not per-file keys:** they would still have to be wrapped by a master key, so compromising that key exposes everything either way. Per-file keys add complexity without changing what an attacker with the master key can read.
+- **Limiting blast radius:** separate repositories (each with its own key) per device and for especially sensitive data.
+- **Sharing single files** (later): via dedicated share repositories with their own key, never by handing out the main repository key.
+- **Key recovery:** Shamir *t*-of-*m* of the repository key among Friends remains an idea, see 5.5.
 
 ## 3. Adversaries and trust assumptions
 
