@@ -26,7 +26,7 @@
 
 **The Friends prototype should be built on:** Rust, `rustic_core` behind a custom "Graviton backend", `reed-solomon-simd` for 6-of-12 style encoding, a minimal Rust storage-node daemon reachable over the Headscale tailnet, and BLAKE3 for shard hashing. Garage is a candidate for running Aureka's own Cloud tier later, not for the client.
 
-One decision is needed from the product side, see [section 6](#6-decision-needed-per-file-keys-vs-repository-key).
+Decided (2026-11-28): repository key instead of per-file keys, see [section 6](#6-decision-per-file-keys-vs-repository-key).
 
 ## 1. Requirements (from the threat model)
 
@@ -156,14 +156,16 @@ All are compatible with AGPL-3.0-only and build on Windows, macOS and Linux.
 - **Tier placement (guarantee 3):** owned entirely by our placement code. Rule for the example 6-of-12 with 3/5/4: every tier holds at most n − k = 6 shards. The rule is testable as a pure function.
 - **Storage proofs (guarantee 5):** the owner keeps a BLAKE3 root per shard (in the catalog); a verifier with the root (a "verify capability", Tahoe-style) can challenge without being able to decrypt.
 
-## 6. Decision needed: per-file keys vs. repository key
+## 6. Decision: per-file keys vs. repository key
 
 The README states "a random key per file". The restic format instead uses **one random repository master key** with a random nonce per blob. This still satisfies the actual goal (no convergent encryption, no confirmation attacks, because chunk IDs and the index are encrypted and only the key holder can compute them), but it is not literally per-file.
 
 | Option | Effect |
 |---|---|
-| **A. Accept repository key** (recommended) | Reuse rustic_core as is. Dedup within one user's repository keeps storage cost low. Requirement is reworded to "random keys and nonces, no convergent encryption, no cross-user dedup". |
+| **A. Accept repository key** (chosen) | Reuse rustic_core as is. Dedup within one user's repository keeps storage cost low. Requirement is reworded to "random keys and nonces, no convergent encryption, no cross-user dedup". |
 | B. Keep per-file keys | Drop rustic_core and write our own chunk store; roughly the snapshot/dedup part of the work comes back on our plate. Only needed if sharing individual files with others becomes a feature. |
+
+**Decided 2026-11-28: option A.** README and threat model are updated accordingly.
 
 Per-file sharing can still be added later on top of option A by re-encrypting shared files into a separate object with its own key.
 
@@ -178,7 +180,7 @@ Not in the prototype: iroh, OpenDAL / Garage, credits, reputation, Shamir.
 
 ## 8. Next steps
 
-1. Confirm option A in section 6 (or choose B).
+1. ~~Confirm option A in section 6~~ (done).
 2. Spike (1–2 days): `rustic_core` with a custom backend that just writes files to two local directories, to validate the backend trait, partial reads and pruning behavior before committing to it.
 3. Write the shard format and node protocol spec (`docs/protocol-shards.md`).
 4. Friends prototype as above.

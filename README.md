@@ -30,7 +30,7 @@ Example (not fixed): erasure coding **6-of-12**, distributed as 3 shards with Fr
 
 - **No blockchain.** A signed credit ledger at the coordinator is sufficient.
 - **Proofs of storage:** Merkle challenges on random blocks with a time limit. Verification can be done by a third party, not only by the owner. Results feed into reputation (uptime × GB).
-- **No convergent encryption.** A random key per file. Metadata (file names, structure, sizes where possible) is encrypted as well.
+- **No convergent encryption.** Random keys and random nonces (restic repository format: one random master key per repository, no cross-user deduplication). Metadata (file names, structure, sizes where possible) is encrypted as well.
 - **Desktop client:** Tauri (Rust core + web UI), structured like kDrive but not a fork. See [docs/architecture-desktop.md](docs/architecture-desktop.md).
 
 Idea, not yet decided: **key recovery via Shamir Secret Sharing** among Friends.

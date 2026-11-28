@@ -14,7 +14,7 @@
 
 ## 2. Guarantees
 
-1. **Confidentiality:** No storage node, coordinator or Aureka employee can read contents or metadata. Encryption happens exclusively on the user's device, with a random key per file (no convergent encryption, so no confirmation attacks of the form "is file X stored here?").
+1. **Confidentiality:** No storage node, coordinator or Aureka employee can read contents or metadata. Encryption happens exclusively on the user's device, with random keys and random nonces, using one random master key per repository and no cross-user deduplication (no convergent encryption, so no confirmation attacks of the form "is file X stored here?").
 2. **Integrity:** Any tampering with a shard is detected on restore (authenticated encryption, hash tree over the shards).
 3. **Recoverability:** A backup remains recoverable as long as at least *k* of *n* shards are reachable, and the placement scheme ensures that the **total loss of any one tier** (Friends, Peoples or Cloud) is survivable.
 4. **Independence:** No single provider, including Aureka, can prevent access to backups through account lockout, insolvency or shutdown. *(Depends on open question 1, the index.)*
