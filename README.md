@@ -59,7 +59,7 @@ Details and how they relate to the threat model: [docs/threat-model.md](docs/thr
 1. **Threat and trust model** (one page) → [docs/threat-model.md](docs/threat-model.md) ← *we are here*
 2. **Friends-only prototype:** encrypt, erasure-code, distribute to 3–5 own nodes connected via Headscale (solves CGNAT for now). No reputation, no credits, no defense against strangers.
 3. **Test restore and repair:** shut down nodes, verify restore and redistribution. This shows whether the concept holds.
-4. **Evaluate reuse:** Tahoe-LAFS (splitting + distribution), Garage, restic/Kopia as a possible foundation.
+4. **Evaluate reuse:** Tahoe-LAFS (splitting + distribution), Garage, restic/Kopia as a possible foundation. Done ahead of the prototype, see [docs/evaluation-core.md](docs/evaluation-core.md).
 5. **Only then Cloud, Peoples last.** Peoples is the hardest tier (audits, Sybil attacks, churn).
 
 In parallel: clarify liability with a lawyer before Peoples becomes concrete.
@@ -95,4 +95,5 @@ README.md                     This overview
 LICENSE                       GNU AGPL-3.0
 docs/threat-model.md          Threat and trust model (1 page)
 docs/architecture-desktop.md  Desktop client sketch (Tauri)
+docs/evaluation-core.md       Evaluation of reusable cores (Tahoe-LAFS, Garage, restic, ...)
 ```
