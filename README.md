@@ -33,6 +33,8 @@ Example (not fixed): erasure coding **6-of-12**, distributed as 3 shards with Fr
 - **No convergent encryption.** Random keys and random nonces (restic repository format: one random master key per repository, no cross-user deduplication). Metadata (file names, structure, sizes where possible) is encrypted as well.
 - **Desktop client:** Tauri (Rust core + web UI), structured like kDrive but not a fork. See [docs/architecture-desktop.md](docs/architecture-desktop.md).
 
+- **Key model:** one random master key per repository instead of per-file keys (per-file keys would still be wrapped by a master key). Separate repositories per device and for sensitive data limit the blast radius; sharing single files later via dedicated share repositories. See [docs/threat-model.md](docs/threat-model.md).
+
 Idea, not yet decided: **key recovery via Shamir Secret Sharing** among Friends.
 
 ## Market

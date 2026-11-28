@@ -165,7 +165,7 @@ The README states "a random key per file". The restic format instead uses **one 
 | **A. Accept repository key** (chosen) | Reuse rustic_core as is. Dedup within one user's repository keeps storage cost low. Requirement is reworded to "random keys and nonces, no convergent encryption, no cross-user dedup". |
 | B. Keep per-file keys | Drop rustic_core and write our own chunk store; roughly the snapshot/dedup part of the work comes back on our plate. Only needed if sharing individual files with others becomes a feature. |
 
-**Decided 2026-11-28: option A.** README and threat model are updated accordingly.
+**Decided 2026-11-28: option A.** README and threat model are updated accordingly, including the key model (separate repositories per device and for sensitive data, share repositories for single files).
 
 Per-file sharing can still be added later on top of option A by re-encrypting shared files into a separate object with its own key.
 

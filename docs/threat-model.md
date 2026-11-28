@@ -22,6 +22,14 @@
 
 **Not guaranteed:** anonymity towards the coordinator (it knows accounts and node IPs), hiding the total size of a backup, protection of an already compromised endpoint.
 
+### Key model (decided 2026-11-28)
+
+- **One random master key per repository** (restic repository format), random nonces per blob, chunk IDs and index encrypted. No convergent encryption and no cross-user deduplication, so confirmation attacks stay impossible.
+- **Why not per-file keys:** they would still have to be wrapped by a master key, so compromising that key exposes everything either way. Per-file keys add complexity without changing what an attacker with the master key can read.
+- **Limiting blast radius:** separate repositories (each with its own key) per device and for especially sensitive data.
+- **Sharing single files** (later): via dedicated share repositories with their own key, never by handing out the main repository key.
+- **Key recovery:** Shamir *t*-of-*m* of the repository key among Friends remains an idea, see 5.5.
+
 ## 3. Adversaries and trust assumptions
 
 | Actor | Trust | Assumption / protection |
