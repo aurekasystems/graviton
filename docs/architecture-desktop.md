@@ -59,8 +59,8 @@ Optional: file-manager integration
 ## Order
 
 1. `graviton-core` + CLI for the Friends prototype.
-2. `graviton-agent` as a service (systemd, launchd, Windows service).
-3. Tauri app with tray and settings.
+2. `graviton-agent` (per-user process in the prototype, later a service: systemd, launchd, Windows service).
+3. Tauri app with tray and settings. A Windows tray flyout is already part of the Friends prototype, see [prototype-plan.md](prototype-plan.md) section 4.
 4. File-manager integration last, only if needed.
 
 ## Open

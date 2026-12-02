@@ -59,7 +59,7 @@ Details and how they relate to the threat model: [docs/threat-model.md](docs/thr
 ## Approach: inside out
 
 1. **Threat and trust model** (one page) → [docs/threat-model.md](docs/threat-model.md) ← *we are here*
-2. **Friends-only prototype:** encrypt, erasure-code, distribute to 3–5 own nodes connected via Headscale (solves CGNAT for now). No reputation, no credits, no defense against strangers.
+2. **Friends-only prototype:** encrypt, erasure-code, distribute to 3–5 own nodes connected via Headscale (solves CGNAT for now), with a Windows tray app. No reputation, no credits, no defense against strangers. Plan: [docs/prototype-plan.md](docs/prototype-plan.md).
 3. **Test restore and repair:** shut down nodes, verify restore and redistribution. This shows whether the concept holds.
 4. **Evaluate reuse:** Tahoe-LAFS (splitting + distribution), Garage, restic/Kopia as a possible foundation. Done ahead of the prototype, see [docs/evaluation-core.md](docs/evaluation-core.md).
 5. **Only then Cloud, Peoples last.** Peoples is the hardest tier (audits, Sybil attacks, churn).
@@ -99,4 +99,5 @@ docs/threat-model.md          Threat and trust model (1 page)
 docs/architecture-desktop.md  Desktop client sketch (Tauri)
 docs/evaluation-core.md       Evaluation of reusable cores (Tahoe-LAFS, Garage, restic, ...)
 docs/architecture-risks.md    Architecture risk review: irreversible decisions, sync, Android, recovery
+docs/prototype-plan.md        Friends prototype: scope, components, tray app, milestones
 ```
