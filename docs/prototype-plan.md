@@ -1,6 +1,6 @@
 # Friends Prototype: Plan and Milestones
 
-> Version 0.2, December 2026 (v0.2: test setup on a single PC, UI stack options, decisions 2 and 7 confirmed). Plan, no code yet. Builds on [threat-model.md](threat-model.md), [evaluation-core.md](evaluation-core.md), [architecture-risks.md](architecture-risks.md) (v0.2) and [architecture-desktop.md](architecture-desktop.md).
+> Version 0.2, December 2026 (v0.2: test setup on a single PC, UI stack decided (Tauri 2 + Svelte), decisions 2 and 7 confirmed). Plan, no code yet. Builds on [threat-model.md](threat-model.md), [evaluation-core.md](evaluation-core.md), [architecture-risks.md](architecture-risks.md) (v0.2) and [architecture-desktop.md](architecture-desktop.md).
 
 ## TL;DR
 
@@ -152,9 +152,9 @@ The flyout has three tabs plus a settings window.
 - The tray app holds **no keys and no core logic**; it only renders agent state and sends commands (architecture-desktop.md principle "the agent runs without the UI").
 - Design pass: one round of mockups (static HTML in the same stack) for Michael's review before wiring it to the agent.
 
-### 4.4 UI stack options (open, Michael decides before M5)
+### 4.4 UI stack options (decided 2026-12-02: Tauri 2 + Svelte)
 
-| | **Tauri 2 + Svelte** (recommended) | **WinUI 3 (C#/.NET), native** |
+| | **Tauri 2 + Svelte** (chosen) | **WinUI 3 (C#/.NET), native** |
 |---|---|---|
 | Look on Windows 11 | Close to native: Mica via `window-vibrancy`, Fluent-like components built by us | Fully native Fluent, Mica, system controls, accessibility for free |
 | Platforms | Windows, macOS, Linux from one code base | Windows only; macOS/Linux need a second UI |
@@ -257,6 +257,5 @@ Each milestone ends with something runnable and a short demo note in the reposit
 
 ## 9. Open points for Michael
 
-1. UI stack: Tauri 2 + Svelte (recommended) or native WinUI 3 (section 4.4). Needed before M5.
-2. Test setup: containers on Mithra only (A + B), or also 1–2 rented servers (C)? Needed before M3.
-3. Android as a lab test node (setup D): yes or no. Optional.
+1. Test setup: containers on Mithra only (A + B), or also 1–2 rented servers (C)? Needed before M3.
+2. Android as a lab test node (setup D): yes or no. Optional.
