@@ -98,4 +98,5 @@ LICENSE                       GNU AGPL-3.0
 docs/threat-model.md          Threat and trust model (1 page)
 docs/architecture-desktop.md  Desktop client sketch (Tauri)
 docs/evaluation-core.md       Evaluation of reusable cores (Tahoe-LAFS, Garage, restic, ...)
+docs/architecture-risks.md    Irreversible decisions, sync, Android, design rules
 ```
