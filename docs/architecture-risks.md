@@ -271,12 +271,12 @@ The organization recovery key is the one item to decide now: company libraries m
 ## 10. Decisions for Michael
 
 1. **Sharing model:** sharing happens per library (shared folders are created as shared libraries; moving data in means re-encryption), revocation by re-encrypting into a new library. Recommended, because both formats force it and Seafile/Tresorit show it is acceptable to users.
-2. **Who may repair on the user's behalf by default:** Aureka Cloud tier (simplest for SMEs), a Friend/NAS, or owner only (weakest durability). Recommended: Cloud tier by default, user can switch to own NAS.
+2. **Confirmed 2026-12-02 (to be validated in the prototype).** **Who may repair on the user's behalf by default:** Aureka Cloud tier (simplest for SMEs), a Friend/NAS, or owner only (weakest durability). Recommended: Cloud tier by default, user can switch to own NAS.
 3. **Android scope for v1:** client only (photo/folder backup, files on demand, sync), never a storage node. Recommended.
 4. **Files on demand platforms for v1:** Windows and Android first, macOS (Swift File Provider extension) second, Linux full sync only. Recommended (9.1).
 5. **Hot replica for sync libraries:** a full encrypted replica of recently used data on the Aureka Cloud tier by default, outside the durability math, for fast file opening. Recommended; alternative: own NAS, or no replica (slower opening) (9.1).
 6. **Cross-tier credits in v1:** no conversion; Peoples credits only spendable in Peoples, Cloud paid in money. Recommended (9.5).
-7. **Key recovery:** mandatory printed recovery code for every account; organization recovery key as a recipient of all company libraries for SME accounts; Shamir among Friends and hardware tokens later. Recommended (9.6).
+7. **Confirmed 2026-12-02 (to be validated in the prototype).** **Key recovery:** mandatory printed recovery code for every account; organization recovery key as a recipient of all company libraries for SME accounts; Shamir among Friends and hardware tokens later. Recommended (9.6).
 
 ## Sources
 

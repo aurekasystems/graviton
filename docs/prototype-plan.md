@@ -1,12 +1,12 @@
 # Friends Prototype: Plan and Milestones
 
-> Version 0.1, December 2026. Plan, no code yet. Builds on [threat-model.md](threat-model.md), [evaluation-core.md](evaluation-core.md), [architecture-risks.md](architecture-risks.md) (v0.2) and [architecture-desktop.md](architecture-desktop.md).
+> Version 0.2, December 2026 (v0.2: test setup on a single PC, UI stack options, decisions 2 and 7 confirmed). Plan, no code yet. Builds on [threat-model.md](threat-model.md), [evaluation-core.md](evaluation-core.md), [architecture-risks.md](architecture-risks.md) (v0.2) and [architecture-desktop.md](architecture-desktop.md).
 
 ## TL;DR
 
 The first prototype proves the core promise on machines we control: **a backup that is encrypted on the device, erasure-coded across 3–4 Friends nodes, survives nodes going offline, is repaired when a node is lost, and restores without any coordinator.** On Windows it comes with a **small, polished tray app** that shows the protection status and lets the user start a backup and restore files.
 
-- **Network:** 4 machines in a Headscale tailnet (e.g. Mithra, a NAS, two Friends). Nodes are addressed by **public key** (rule D9); the tailnet is only the transport.
+- **Test setup:** only one PC (Mithra) is available, so the 4 nodes run as **separate containers on Mithra**, each with its own data directory and node key, with simulated network faults (section 2.1). Real remote nodes (1–2 small rented servers) are an optional step. Nodes are addressed by **public key** (rule D9); the transport is replaceable.
 - **Client:** Rust (`graviton-core`) on top of `rustic_core`, own distribution layer: encrypt, then erasure-code with `reed-solomon-simd` (start with **4-of-8, 2 shards per node**, so any 2 of 4 nodes may be offline).
 - **Node:** `graviton-node`, a small HTTP shard store that answers **BLAKE3 Merkle challenges** (bao-tree) and never deletes on request, only after a signed, delayed tombstone.
 - **Frontends:** a CLI for development and tests, and a **Tauri 2 tray app for Windows** that talks to a background agent.
@@ -18,11 +18,11 @@ Rough effort for one developer: **9–12 weeks** including spike and specs (sect
 
 The prototype succeeds when the following demo runs end to end, scripted and repeatable:
 
-1. Back up a folder of about 50 GB (mixed: photos, documents, one large VM image) from Mithra to 4 nodes.
+1. Back up a folder of about 10–50 GB (mixed: photos, documents, one large VM image) from Mithra to 4 nodes.
 2. Switch off any 2 nodes. Restore the whole folder and single files. Byte-identical result.
 3. Flip bytes in a shard on one node. `check` reports the node; restore still succeeds and never returns corrupted data.
-4. Delete one node's data entirely ("Friend moved away"), add a replacement node. `repair` restores full redundancy (8 of 8 shards) without the owner's content key, using the repair capability (K2).
-5. On a fresh Windows machine with **only the printed recovery kit** and the address of one node: find the repository and restore. No coordinator, no copied config.
+4. Delete one node's data entirely ("Friend moved away"), add a replacement node. `repair` restores full redundancy (8 of 8 shards) without the owner's content key, using the repair capability (K2) held by a separate repair agent.
+5. In a clean environment (Windows Sandbox or a fresh VM on Mithra) with **only the printed recovery kit** and the address of one node: find the repository and restore. No coordinator, no copied config.
 6. After a restore, run **stock `restic check` and `restic restore`** on the reassembled repository (rule D7, escape hatch).
 7. The tray app shows each of these states correctly (protected, degraded, backing up, restore progress, error) and lets a non-technical user start a backup and restore a file in under a minute.
 
@@ -30,22 +30,35 @@ The prototype succeeds when the following demo runs end to end, scripted and rep
 
 | In | Out (later milestone) |
 |---|---|
-| Friends tier only, 3–5 nodes we control | Cloud tier (OpenDAL/S3, Garage), Peoples tier |
-| Headscale tailnet as transport, nodes identified by ed25519 key | iroh, NAT traversal outside the tailnet |
+| Friends tier only, 4 nodes (containers on one PC, optionally rented servers) | Cloud tier (OpenDAL/S3, Garage), Peoples tier |
+| Local container network, optionally Headscale; nodes identified by ed25519 key | iroh, NAT traversal outside the tailnet |
 | Snapshot backup of folders, single device writes | Sync (commits, heads, merge), multi-device writing |
 | Restore of snapshots and single files | Files on demand (Windows Cloud Files API) |
-| Repair and verify capability (K2), delegable to the NAS | Repair agent on the Cloud tier |
+| Repair and verify capability (K2), delegable to a separate repair agent node | Repair agent on the Cloud tier |
 | Recovery kit (K3) with recovery code | Shamir among Friends, hardware tokens, org recovery key |
 | Windows tray app (Tauri 2) | macOS/Linux tray polish, Android app |
 | CLI for all operations | Coordinator, credits, reputation, matchmaking |
 | Unsigned builds for our own machines | Code signing, auto-update, installer polish |
+
+### 2.1 Test setup with one PC
+
+Available hardware today: one Windows PC (Mithra) and two Android devices. The plan therefore does not depend on Friends' machines.
+
+| Setup | What it proves | What it cannot prove | Cost |
+|---|---|---|---|
+| **A. 4 node containers on Mithra** (Docker Desktop/WSL 2), each with its own volume, ideally on two physical disks | Everything in the demo: EC, offline nodes, bit rot, repair, recovery, challenges, tray app | Real upstream bandwidth, NAT, independent failures (one PC failing takes all nodes) | none |
+| **B. A + network simulation** (Toxiproxy or `tc netem` in WSL: latency, 20–40 Mbit/s limit, packet loss, disconnects) | Behaviour behind slow home upstreams, hedged reads, resumable uploads (D8) | Real-world NAT | none |
+| **C. B + 1–2 small rented servers** (e.g. Hetzner or Infomaniak, about EUR 4–6 per month each) as "remote Friends" over Headscale | Real WAN, a node that really is elsewhere, Headscale setup | Home NAT behind CGNAT | low |
+| **D. Android device as a test node** (`graviton-node` cross-compiled, run in Termux) | Node code builds and runs on ARM; a node that really disappears (Doze, Wi-Fi off) | Nothing about product use: decision 3 says Android is **never a storage node** in the product | none |
+
+**Recommendation:** A and B from M2 on, C in M3 if a real WAN test is wanted. D only as an optional lab experiment, clearly outside the product (decision 3 stays). The Android devices are more useful for the **M0 spike** (run the cross-compiled core on a real phone) and later as clients.
 
 **Formats are built for the full system even if the prototype uses a small part.** Shard headers, node ids, signed references and the key hierarchy follow the specs from M1, so prototype data does not force a format break later. Prototype repositories are still declared **throwaway**: no user data that exists only there.
 
 ## 3. Components
 
 ```
- Windows (Mithra)                                    Friends nodes (tailnet)
+ Windows (Mithra)                                    Friends nodes (simulated)
 ┌──────────────────────────────┐                ┌──────────────────────────┐
 │ graviton-tray  (Tauri 2)     │                │ graviton-node            │
 │  tray icon + flyout window   │                │  HTTP: put/get range/    │
@@ -53,9 +66,9 @@ The prototype succeeds when the following demo runs end to end, scripted and rep
 └──────────────┬───────────────┘                │  ed25519 node identity   │
                │ JSON-RPC over named pipe       │  shards on local disk    │
 ┌──────────────▼───────────────┐   HTTP over    └──────────────────────────┘
-│ graviton-agent               │   Headscale       × 4 (Mithra, NAS,
-│  scheduler, job queue,       ├──────────────►        Friend A, Friend B)
-│  progress events             │
+│ graviton-agent               │  local network     × 4 (containers on
+│  scheduler, job queue,       ├──────────────►        Mithra, optionally
+│  progress events             │                        rented servers)
 ├──────────────────────────────┤
 │ graviton-core (library)      │  also used by graviton-cli
 │  rustic_core backend         │
@@ -86,7 +99,7 @@ The prototype succeeds when the following demo runs end to end, scripted and rep
 - **Challenges:** verifier sends shard id, random chunk ranges and a nonce; node returns the ranges plus bao proof within a deadline. Verifier checks against the stored root.
 - **No delete on request.** Tombstones must be signed by a key in the library's writer list (K4) and take effect after a grace period (prototype: 7 days, configurable). Protects against ransomware on the owner's device.
 - Storage: plain files in a directory, one file per shard, plus a SQLite index. Quota per library.
-- Runs on Windows, Linux and as a Docker container (for the NAS).
+- Runs on Windows, Linux and as a Docker container (the test setup on Mithra).
 
 ### 3.3 graviton-cli
 
@@ -130,14 +143,27 @@ The flyout has three tabs plus a settings window.
 - Tree view to pick files and folders; "Restore to original location" (with overwrite prompt) or "Restore to…".
 - Progress with shards fetched per node, so the demo visibly shows restore with nodes offline.
 
-**Settings window** (separate, normal window): add node via pairing string (node id + tailnet name, shown by `graviton-node pair`), print recovery kit, repair delegation (owner or NAS), about/logs.
+**Settings window** (separate, normal window): add node via pairing string (node id + tailnet name, shown by `graviton-node pair`), print recovery kit, repair delegation (owner or repair agent node), about/logs.
 
 ### 4.3 Technology
 
 - **Tauri 2** with the built-in tray API and `tauri-plugin-positioner` (tray-relative positioning), `tauri-plugin-autostart`, `tauri-plugin-notification`, `tauri-plugin-single-instance`.
-- Frontend: **Svelte + TypeScript** with a small hand-made component set in a Fluent-like style (no heavy UI framework, keeps the bundle small). If the Sovereign Suite already has a web UI stack, use that instead; to align before M5.
+- Frontend: **Svelte + TypeScript** with a small hand-made component set in a Fluent-like style (no heavy UI framework, keeps the bundle small). The Sovereign Suite has no UI stack yet, so this choice may become its default.
 - The tray app holds **no keys and no core logic**; it only renders agent state and sends commands (architecture-desktop.md principle "the agent runs without the UI").
 - Design pass: one round of mockups (static HTML in the same stack) for Michael's review before wiring it to the agent.
+
+### 4.4 UI stack options (open, Michael decides before M5)
+
+| | **Tauri 2 + Svelte** (recommended) | **WinUI 3 (C#/.NET), native** |
+|---|---|---|
+| Look on Windows 11 | Close to native: Mica via `window-vibrancy`, Fluent-like components built by us | Fully native Fluent, Mica, system controls, accessibility for free |
+| Platforms | Windows, macOS, Linux from one code base | Windows only; macOS/Linux need a second UI |
+| Language | Rust + TypeScript, same language as the core | C#, a second language; talks to the agent over the same named pipe |
+| Reuse | Web UI parts reusable for a later web access / Sovereign Suite UI | None outside Windows |
+| Size | Small (uses WebView2, preinstalled on Windows 11) | Small to medium (Windows App SDK runtime) |
+| Risk | Must take care to not look like a "web page in a window" | Windows App SDK packaging and deployment friction |
+
+Because the agent holds all logic and the UI only talks JSON-RPC (section 3.4), the UI stack is **reversible**: a WinUI front end could replace or sit next to the Tauri one later. Android uses Kotlin either way (architecture-risks 9.3).
 
 ## 5. Milestones
 
@@ -165,17 +191,19 @@ Each milestone ends with something runnable and a short demo note in the reposit
 - Integration tests with 4 nodes as local processes on different ports.
 - **Exit:** CLI backup and restore against 4 local nodes, with 2 nodes killed.
 
-### M3 Friends network (1–2 weeks)
+### M3 Network conditions (1–2 weeks)
 
-- Headscale tailnet with Mithra, NAS (Docker) and two Friends machines; node pairing; address book node id → tailnet name.
-- Real-world measurements: throughput per Friend upstream, time for 50 GB initial backup and full restore.
-- Key-derived locator and recovery from recovery code on a fresh machine (demo step 5).
-- **Exit:** demo steps 1, 2 and 5 over the real network.
+- Node containers on Mithra behind simulated links (setup B, section 2.1): latency, bandwidth limits, packet loss, disconnects.
+- Node pairing; address book node id → transport address (container address, later tailnet name).
+- Optional: 1–2 rented servers as remote nodes over Headscale (setup C).
+- Measurements: time for 50 GB initial backup and full restore at simulated home upstream speeds.
+- Key-derived locator and recovery from recovery code in Windows Sandbox or a fresh VM (demo step 5).
+- **Exit:** demo steps 1, 2 and 5 under simulated network conditions.
 
 ### M4 Check and repair (1–2 weeks)
 
 - Periodic challenges, node health, lazy repair threshold (repair when fewer than 7 of 8 shards are healthy).
-- Repair/verify capability delegated to the NAS: it repairs while Mithra is off.
+- Repair/verify capability delegated to one node acting as repair agent (stands in for the Cloud tier, decision 2): it repairs while the owner's client is stopped. On one PC this is a separate container; with setup C, a rented server.
 - Fault injection scripts: kill nodes, flip bytes, wipe a node, replace a node.
 - Stock `restic check`/`restore` in CI (D7).
 - **Exit:** demo steps 3, 4 and 6.
@@ -201,36 +229,34 @@ Each milestone ends with something runnable and a short demo note in the reposit
 | Integrity | Bit flips, truncated shards, swapped shards between objects, rolled-back signed reference served by a node: all detected, never restored silently. |
 | Recoverability | All combinations of 2 offline nodes out of 4; one node wiped; restore on a fresh machine from the recovery code. |
 | Independence | No coordinator exists; the test is that nothing needs one. Restore with only one node address known. |
-| Verifiability | Node that deleted half its shards fails challenges within one check cycle; NAS as third-party verifier without the content key. |
+| Verifiability | Node that deleted half its shards fails challenges within one check cycle; the repair agent node as third-party verifier without the content key. |
 | Ransomware | Owner device tries to delete or overwrite shards: refused; tombstone only takes effect after the grace period and can be cancelled. |
 | Escape hatch | Stock restic reads the reassembled repository. |
 
-## 7. Assumed decisions (section 10 of architecture-risks.md)
+## 7. Decisions from architecture-risks.md section 10
 
-The decisions in architecture-risks.md section 10 are **not yet confirmed**. This plan assumes the recommendations. Where it matters for the prototype:
+**Decisions 2 and 7 were confirmed by Michael on 2026-12-02**, with the explicit note that they are to be validated by the prototype first. The other five are still assumed as recommended. Where it matters for the prototype:
 
 | # | Decision | Impact on the prototype |
 |---|---|---|
 | 1 | Sharing per library, revocation by re-encryption | **Low.** No sharing in the prototype, but the key hierarchy spec (M1) is written for libraries. |
-| 2 | Repair by default on the Cloud tier | **Medium.** No Cloud tier yet; the NAS plays the delegated repair agent. If Michael prefers "owner only", M4 drops the delegation, and the K2 capability still stays in the format. |
+| 2 | Repair by default on the Cloud tier (**confirmed**) | **Medium.** No Cloud tier yet; a separate node container (or rented server) plays the delegated repair agent. |
 | 3 | Android client only | **Low.** No Android in the prototype; the spike still builds the core for Android once. |
 | 4 | Files on demand: Windows + Android first | **None** for the prototype; affects stripe size choices in M1. |
 | 5 | Hot replica on Cloud | **None** for the prototype. |
 | 6 | No cross-tier credits in v1 | **None.** The node protocol carries no credit semantics either way. |
-| 7 | Mandatory recovery code, account keyring, org recovery key | **High.** The recovery kit and account root key are part of M1 and demo step 5. If decided differently, the key hierarchy spec changes before any code is written. |
-
-**Decisions 2 and 7 should be confirmed before M1 ends.**
+| 7 | Mandatory recovery code, account keyring, org recovery key (**confirmed**) | **High.** The recovery kit and account root key are part of M1 and demo step 5. |
 
 ## 8. Risks for the prototype itself
 
 - **rustic_core API churn** (0.x): pin versions, keep it behind our traits (D6). The spike decides.
-- **Friends upstream bandwidth:** 50 GB at 4-of-8 is 100 GB of upload; at 40 Mbit/s that is about 6 hours. Acceptable for the demo; seed nodes on the LAN first if needed.
-- **NAS platform:** must run a Docker container (or a static Linux binary). To check which NAS it is.
+- **Single PC:** all nodes share one machine, one power supply and usually one disk, so failures are perfectly correlated and network numbers are simulated. Fine for proving the logic; real distribution needs setup C or real Friends before any user data.
+- **Disk space:** 50 GB at 4-of-8 is 100 GB of shards on Mithra, plus the source data. Use a smaller data set (e.g. 10 GB) if space is tight.
 - **Unsigned Windows binaries** trigger SmartScreen warnings. Fine for our own machines; code signing is a later milestone.
 - **Tray app scope creep:** the flyout stays at three tabs. Anything else goes to the settings window or later.
 
 ## 9. Open points for Michael
 
-1. Which four machines: Mithra, which NAS (model), which two Friends?
-2. Frontend stack for the tray app: Svelte, or whatever the Sovereign Suite uses?
-3. Confirm decisions 2 and 7 from architecture-risks.md section 10 (or all seven).
+1. UI stack: Tauri 2 + Svelte (recommended) or native WinUI 3 (section 4.4). Needed before M5.
+2. Test setup: containers on Mithra only (A + B), or also 1–2 rented servers (C)? Needed before M3.
+3. Android as a lab test node (setup D): yes or no. Optional.
