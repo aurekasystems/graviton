@@ -1,6 +1,6 @@
 # Architecture Risk Review: What Must Be Right Before Users Store Data
 
-> Version 0.1, November 2026. Desk review, no prototype code. Builds on [threat-model.md](threat-model.md) and [evaluation-core.md](evaluation-core.md). Question asked: is there an architectural weakness in the current plan that could never be fixed once users store data? Two requirements were added for this review: **OneDrive/kDrive-like sync** (continuous multi-device sync, files on demand, version history, sharing) and **Android as a must-have platform**.
+> Version 0.2, December 2026 (v0.1 November 2026; v0.2 adds section 9 and decisions 4–7). Desk review, no prototype code. Builds on [threat-model.md](threat-model.md) and [evaluation-core.md](evaluation-core.md). Question asked: is there an architectural weakness in the current plan that could never be fixed once users store data? Two requirements were added for this review: **OneDrive/kDrive-like sync** (continuous multi-device sync, files on demand, version history, sharing) and **Android as a must-have platform**.
 
 ## TL;DR
 
@@ -12,6 +12,7 @@
   1. **Repair needs the owner.** The placement catalog is encrypted with the repository key, so only the owner's device can find and repair shards. A laptop that is offline for months lets its data decay while Peoples nodes churn. Fix: a separate **repair/verify capability** in the key hierarchy from day 1.
   2. **The recovery kit contains mutable data.** A root pointer with a node list goes stale. A printed recovery kit must still work in ten years. Fix: discovery from the key alone.
   3. **Sync and sharing need a "library" as the unit of key, write access and sharing**, plus signed, rollback-protected mutable references. The snapshot-only model has neither. This **reframes, but does not overturn**, the repository-key decision (see section 5).
+- **v0.2, further risks (section 9):** files on demand needs at least two tiers online per opened file, so a local metadata cache, hedged reads and an optional hot replica on Cloud are needed for acceptable latency. On Android, Headscale would occupy the only VPN slot, so **nodes must be addressed by public key, not tailnet address** (new rule D9), and Android uses userspace transport. Key recovery needs an **account keyring** and, for SMEs, an **organization recovery key from library creation**. Cross-tier credits and initial upload are policy questions and stay reversible.
 - The core stays swappable if the distribution layer is a **format-agnostic object store** (section 6). Then rustic, restic or Kopia can sit on top of it, and a later change of core is a migration of one layer instead of a rewrite.
 
 ## 1. Reversible vs. irreversible decisions
@@ -149,6 +150,8 @@ Android is the platform where background work is most restricted. What this mean
 
 **D8 Resumable, budgeted core API.** Every operation can stop at any point and resume (Android, laptops on battery), and accepts a bandwidth/data budget.
 
+**D9 Nodes are identified by public key.** The catalog, proofs and ledger refer to node ids (ed25519 public keys), never to IP addresses, tailnet names or URLs. Addresses are resolved per transport (Headscale, iroh, S3). See 9.2.
+
 ## 7. Migration path if the core is replaced
 
 With D1, D2 and D6 in place:
@@ -163,16 +166,117 @@ Without D1, replacing the core would also mean replacing the shard format and no
 
 Before the Friends prototype, in this order:
 
-1. **Spike (2–3 days instead of 1–2):** rustic_core custom backend as planned, **plus**: write trees and blobs and our own commit objects without going through rustic's snapshot command; confirm stock restic tolerates the extra objects; build for Android (aarch64) once.
-2. **Specs instead of code first:** `docs/protocol-shards.md` (D2, D5), `docs/key-hierarchy.md` (K1–K4), recovery kit format (K3), mutable references (D4).
+1. **Spike (2–3 days instead of 1–2):** rustic_core custom backend as planned, **plus**: write trees and blobs and our own commit objects without going through rustic's snapshot command; confirm stock restic tolerates the extra objects; build for Android (aarch64) once; measure index memory for a repository with about one million blobs (9.3).
+2. **Specs instead of code first:** `docs/protocol-shards.md` (D2, D5, D9), `docs/key-hierarchy.md` (K1–K4, account keyring and organization recovery key from 9.6), recovery kit format (K3), mutable references (D4).
 3. **Friends prototype** as planned, but already with the repair/verify capability and signed references, even if only one device writes.
 4. Sync (commits, heads, merge) as the step after restore/repair tests, not as an afterthought after Cloud.
 
-## 9. Decisions for Michael
+## 9. Further risks (added in v0.2)
+
+Sections 1–8 cover formats, the core library, sync semantics and the repair gap. This section covers the remaining focus areas: files on demand, Android transport and resources, initial upload, cross-tier credits and key recovery. Each item states how reversible it is and what we recommend.
+
+Reversibility scale used below: **Irreversible** (format/protocol, needs re-upload or field upgrades), **Costly** (migration possible, but users notice), **Reversible** (client or coordinator code only).
+
+### 9.1 Files on demand: hydration latency across tiers
+
+When a user opens a placeholder file, the operating system blocks the application until the file is hydrated. With erasure coding, hydration needs **k shards from k different nodes**, and the slowest of them decides the wait.
+
+With the example 6-of-12 split 3/5/4, **no tier holds k shards on its own** (by design). The fastest path without Peoples is Friends + Cloud (3 + 4 = 7 ≥ 6), so opening a file needs **at least two tiers online at the same time**, and Friends sit behind home upstreams (often 10–40 Mbit/s) and CGNAT. Backup restore tolerates minutes; Explorer opening a PDF does not.
+
+Mitigations, in order of cost:
+
+1. **Never hit the network for listings.** Directory listings, sizes and timestamps come from a local metadata cache (SQLite), filled from the library's trees. Only content reads go to nodes.
+2. **Hedged reads:** request k + 2 shards in parallel, use the first k. Cheap, hides one slow node.
+3. **Pinning and prefetch:** "always keep on this device" per folder (kDrive/OneDrive semantics), prefetch siblings of opened files.
+4. **Hot replica storage class:** for sync libraries, keep an additional **full encrypted replica of recently used objects** on one fast location (Aureka Cloud or the user's own NAS). It is ciphertext only and sits **outside the durability math**: durability still comes from the erasure-coded shards, the replica only buys latency. It costs roughly 1× the hot set in storage.
+
+**Reversibility: Reversible**, provided rule D2 holds (storage class and stripe size per object). Stripe size matters here: a small range read must decode only small stripes. Fix the stripe size per object, never globally.
+
+**Platform APIs** (all reversible, but they decide the effort):
+
+| Platform | Mechanism | Effort / risk |
+|---|---|---|
+| Windows | Cloud Files API (cfapi), as used by OneDrive and kDrive | Callable from Rust (e.g. the `cloud-filter` crate, maturity to be checked). Fits the agent directly. |
+| macOS | File Provider (replicated extension) | Must be an **app extension written in Swift**, sandboxed, talking to the agent over XPC/IPC. A separate native build target next to Tauri; notarization required. |
+| Linux | No standard placeholder API | FUSE-based virtual drive, or full sync only. |
+| Android | Storage Access Framework (`DocumentsProvider`) | Kotlin, calling the Rust core (UniFFI). Other apps open files through it. |
+
+**Recommendation:** files on demand in v1 for **Windows and Android**; macOS second; Linux full sync only. Hot replica on the Aureka Cloud tier as the default for sync libraries, switchable to own NAS.
+
+### 9.2 Android transport: Headscale needs the single VPN slot
+
+The prototype reaches nodes over a Headscale tailnet. On Android a WireGuard/Tailscale tunnel runs through `VpnService`, and **Android allows only one active VPN at a time**. A Graviton app that needs its own tunnel would conflict with a company VPN (relevant for the SME market), with the Tailscale app itself, and with privacy VPNs. Embedding a userspace tailnet client in the app is possible in Go (`tsnet`) but not a mature option in Rust.
+
+Recommendation:
+
+- **Rule D9: nodes are identified by their public key (ed25519), never by tailnet IP or host name.** The placement catalog stores node ids; addresses are resolved separately (tailnet, iroh, S3 endpoint). This part is **irreversible** if it goes wrong, because every catalog entry refers to node identities.
+- Android talks to nodes over **userspace transport** (iroh/QUIC with hole punching and relays) or HTTPS to the Cloud tier, never through `VpnService`. Headscale remains a prototype convenience for desktop and nodes.
+- Transport choice itself is **Reversible** once D9 holds.
+
+### 9.3 Android resources: index memory, native build, key storage
+
+- **Index memory.** restic-style clients load the repository index into memory. For multi-terabyte repositories with millions of blobs this can reach hundreds of megabytes (to be measured in the spike), which gets an Android process killed and costs mobile data to download. Recommendation: the Android client reads through the **local metadata cache** of the libraries it syncs, not the full index of every repository; the phone's own backup is a separate, small repository. **Reversible** (client design), but the spike must measure it before we promise large libraries on phones.
+- **Native build.** `rustic_core` pulls in crates with C code (e.g. zstd). Cross-compiling with the Android NDK (`cargo-ndk`, targets aarch64 and x86_64) is routine but unverified for this dependency tree. Spike item.
+- **Key storage.** Library keys on Android are stored wrapped by a hardware-backed **Android Keystore** key, never as raw files. Same principle as OS keychains on desktop.
+- **UI shell.** Tauri 2 can host the UI on Android, but WorkManager jobs, the `DocumentsProvider` and foreground services are Kotlin anyway. Recommendation: Kotlin app with the Rust core via UniFFI; reuse web UI parts only where convenient. **Reversible.**
+
+### 9.4 Initial upload and the tier principle
+
+With n/k = 2, a 1 TB initial backup means about 2 TB of upload. At 40 Mbit/s upstream that is roughly 4.6 days. Users who expect sync to be "ready" within hours will give up.
+
+Mitigation: **Cloud-first upload, spread later.** The client uploads ciphertext shards (or the encrypted objects) to the Cloud tier quickly; the Cloud tier then spreads shards to Friends and Peoples using the repair capability (K2), which works on ciphertext only (D3). Friends can also be seeded by USB drive, as already planned.
+
+Trade-off: until spreading is complete, the Cloud tier holds more than n − k shards, so **the tier principle is temporarily violated**. Acceptable as a transient state if the client shows it honestly (e.g. "protection level: Cloud only → fully distributed"). **Reversible** (policy).
+
+### 9.5 Cross-tier credits
+
+Credits live in the coordinator ledger, which is private and not on the restore path, so this is mostly **Reversible**, as long as the **node protocol carries no credit semantics** (nodes prove storage; the coordinator turns proofs into credits).
+
+Risks if credits earned in Peoples can be spent on Cloud storage:
+
+- **Sybil incentive:** fake Peoples capacity turns into real, paid Cloud storage, i.e. into money.
+- **Legal:** credits convertible into a paid service may raise voucher/e-money questions. Add this to the lawyer's scope (open question 4 of the threat model).
+
+**Recommendation for v1: no conversion.** Friends are reciprocal and credit-free; Peoples credits are spendable only in Peoples; Cloud is paid in money. Ledger entries are typed by tier, so conversion can be added later with a fixed exchange rate if it turns out to be needed.
+
+### 9.6 Key recovery
+
+K3 fixes the **format** of the recovery kit (key material and version only). Still open is the **mechanism**, and one part of it is a key-hierarchy decision that is hard to change later.
+
+**Account keyring (recommended, Costly to change later):** one **account root key** wraps the keys of all libraries the account may open; the wrapped keys live as an encrypted keyring object in the distribution layer, found via the key-derived locator (K3). Recovery then restores one secret instead of one per library. Devices still receive only the library keys they need, so the per-library blast radius for a stolen device stays as decided; the root key itself is kept offline (recovery kit) and on the user's primary devices.
+
+Recovery mechanisms on top of that, all wrapping the account root key (adding one later is possible as long as one device still holds the key, so these are **Reversible**):
+
+| Mechanism | For | Trade-off |
+|---|---|---|
+| **Recovery code** (printed, 24 words or base32) | Everyone, **mandatory at setup** | Simple and offline. Lost code + lost devices = data lost. |
+| **Shamir t-of-m among Friends** | Private users with Friends | Social recovery. Shares must be re-issued when Friends leave; Friends need a reachable place to keep shares (their node). |
+| **Organization recovery key** | SME accounts | An admin key is an extra wrap recipient for **company libraries**. Needed when employees leave or lose devices (NIS2 continuity). Visible to users; never for private libraries. |
+| **Hardware token** (FIDO2 PRF / hmac-secret, YubiKey) | Security-conscious users | Additional unlock, not a replacement for the recovery code. |
+
+The organization recovery key is the one item to decide now: company libraries must list it as a recipient **from creation**, otherwise adding it later depends on an employee device still being available.
+
+### 9.7 Summary of further risks
+
+| Risk | Reversibility | Recommendation |
+|---|---|---|
+| Hydration latency across tiers | Reversible (if D2) | Local metadata cache, hedged reads, pinning, hot replica on Cloud |
+| macOS File Provider needs a Swift extension | Reversible | Windows + Android first, macOS second, Linux full sync |
+| Android single VPN slot | **Irreversible part:** node addressing | D9: node ids are public keys; Android uses iroh/HTTPS, not `VpnService` |
+| Index memory on Android | Reversible | Local metadata cache per library; measure in spike |
+| Initial upload takes days | Reversible | Cloud-first upload, spread via repair capability, show protection level |
+| Cross-tier credits | Reversible (if node protocol has no credit semantics) | No conversion in v1; ledger typed by tier; lawyer checks voucher question |
+| Key recovery | **Costly:** account keyring; org key for company libraries | Account root key + mandatory recovery code; org recovery key for SMEs; Shamir and hardware tokens later |
+
+## 10. Decisions for Michael
 
 1. **Sharing model:** sharing happens per library (shared folders are created as shared libraries; moving data in means re-encryption), revocation by re-encrypting into a new library. Recommended, because both formats force it and Seafile/Tresorit show it is acceptable to users.
 2. **Who may repair on the user's behalf by default:** Aureka Cloud tier (simplest for SMEs), a Friend/NAS, or owner only (weakest durability). Recommended: Cloud tier by default, user can switch to own NAS.
 3. **Android scope for v1:** client only (photo/folder backup, files on demand, sync), never a storage node. Recommended.
+4. **Files on demand platforms for v1:** Windows and Android first, macOS (Swift File Provider extension) second, Linux full sync only. Recommended (9.1).
+5. **Hot replica for sync libraries:** a full encrypted replica of recently used data on the Aureka Cloud tier by default, outside the durability math, for fast file opening. Recommended; alternative: own NAS, or no replica (slower opening) (9.1).
+6. **Cross-tier credits in v1:** no conversion; Peoples credits only spendable in Peoples, Cloud paid in money. Recommended (9.5).
+7. **Key recovery:** mandatory printed recovery code for every account; organization recovery key as a recipient of all company libraries for SME accounts; Shamir among Friends and hardware tokens later. Recommended (9.6).
 
 ## Sources
 
@@ -183,3 +287,7 @@ Before the Friends prototype, in this order:
 - syncthing-android discontinued: https://github.com/syncthing/syncthing-android
 - Seafile data model (commits over content-addressed trees, encrypted libraries): https://manual.seafile.com/latest/develop/data_model/
 - Android foreground service limits for `dataSync`: https://developer.android.com/about/versions/15/behavior-changes-15
+- Windows Cloud Files API: https://learn.microsoft.com/en-us/windows/win32/cfapi/build-a-cloud-file-sync-engine
+- macOS File Provider: https://developer.apple.com/documentation/fileprovider
+- Android `DocumentsProvider`: https://developer.android.com/reference/android/provider/DocumentsProvider
+- Android `VpnService` (one active VPN): https://developer.android.com/reference/android/net/VpnService
