@@ -27,7 +27,7 @@ The structure follows **kDrive** (Infomaniak): background sync service, tray ico
 ┌───────────────▼───────────────────────────────┐
 │  graviton-agent (Rust, background service)    │
 │  ├─ Watcher (file changes, snapshots)         │
-│  ├─ Chunking + encryption (per file)          │
+│  ├─ Chunking + encryption (rustic_core)       │
 │  ├─ Erasure coding (k-of-n)                   │
 │  ├─ Placement (distribution across tiers)     │
 │  ├─ Transport (Headscale/WireGuard, later     │
@@ -43,8 +43,9 @@ The structure follows **kDrive** (Infomaniak): background sync service, tray ico
 └───────────────────────────────────────────────┘
 
 Optional: file-manager integration
-  macOS File Provider / Windows Cloud Files API /
-  overlay icons on Linux (Nautilus/Dolphin)
+  Windows Cloud Files API / macOS File Provider
+  (Swift app extension) / Linux: FUSE or full sync
+  See architecture-risks.md, section 9.1
 ```
 
 ## Principles
