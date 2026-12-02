@@ -1,12 +1,12 @@
 # Friends Prototype: Plan and Milestones
 
-> Version 0.2, December 2026 (v0.2: test setup on a single PC, UI stack decided (Tauri 2 + Svelte), decisions 2 and 7 confirmed). Plan, no code yet. Builds on [threat-model.md](threat-model.md), [evaluation-core.md](evaluation-core.md), [architecture-risks.md](architecture-risks.md) (v0.2) and [architecture-desktop.md](architecture-desktop.md).
+> Version 0.2, December 2026 (v0.2: test setup on a single PC plus test server blossom, UI stack decided (Tauri 2 + Svelte), decisions 2 and 7 confirmed). Plan, no code yet. Builds on [threat-model.md](threat-model.md), [evaluation-core.md](evaluation-core.md), [architecture-risks.md](architecture-risks.md) (v0.2) and [architecture-desktop.md](architecture-desktop.md).
 
 ## TL;DR
 
 The first prototype proves the core promise on machines we control: **a backup that is encrypted on the device, erasure-coded across 3–4 Friends nodes, survives nodes going offline, is repaired when a node is lost, and restores without any coordinator.** On Windows it comes with a **small, polished tray app** that shows the protection status and lets the user start a backup and restore files.
 
-- **Test setup:** only one PC (Mithra) is available, so the 4 nodes run as **separate containers on Mithra**, each with its own data directory and node key, with simulated network faults (section 2.1). Real remote nodes (1–2 small rented servers) are an optional step. Nodes are addressed by **public key** (rule D9); the transport is replaceable.
+- **Test setup:** only one PC (Mithra) is available, so the 4 nodes run as **separate containers on Mithra**, each with its own data directory and node key, with simulated network faults (section 2.1). One node and the repair agent move to Michael's existing test server **blossom** in M3 for a real internet path. Nodes are addressed by **public key** (rule D9); the transport is replaceable.
 - **Client:** Rust (`graviton-core`) on top of `rustic_core`, own distribution layer: encrypt, then erasure-code with `reed-solomon-simd` (start with **4-of-8, 2 shards per node**, so any 2 of 4 nodes may be offline).
 - **Node:** `graviton-node`, a small HTTP shard store that answers **BLAKE3 Merkle challenges** (bao-tree) and never deletes on request, only after a signed, delayed tombstone.
 - **Frontends:** a CLI for development and tests, and a **Tauri 2 tray app for Windows** that talks to a background agent.
@@ -30,7 +30,7 @@ The prototype succeeds when the following demo runs end to end, scripted and rep
 
 | In | Out (later milestone) |
 |---|---|
-| Friends tier only, 4 nodes (containers on one PC, optionally rented servers) | Cloud tier (OpenDAL/S3, Garage), Peoples tier |
+| Friends tier only, 4 nodes (containers on one PC, one on the test server blossom) | Cloud tier (OpenDAL/S3, Garage), Peoples tier |
 | Local container network, optionally Headscale; nodes identified by ed25519 key | iroh, NAT traversal outside the tailnet |
 | Snapshot backup of folders, single device writes | Sync (commits, heads, merge), multi-device writing |
 | Restore of snapshots and single files | Files on demand (Windows Cloud Files API) |
@@ -48,10 +48,10 @@ Available hardware today: one Windows PC (Mithra) and two Android devices. The p
 |---|---|---|---|
 | **A. 4 node containers on Mithra** (Docker Desktop/WSL 2), each with its own volume, ideally on two physical disks | Everything in the demo: EC, offline nodes, bit rot, repair, recovery, challenges, tray app | Real upstream bandwidth, NAT, independent failures (one PC failing takes all nodes) | none |
 | **B. A + network simulation** (Toxiproxy or `tc netem` in WSL: latency, 20–40 Mbit/s limit, packet loss, disconnects) | Behaviour behind slow home upstreams, hedged reads, resumable uploads (D8) | Real-world NAT | none |
-| **C. B + 1–2 small rented servers** (e.g. Hetzner or Infomaniak, about EUR 4–6 per month each) as "remote Friends" over Headscale | Real WAN, a node that really is elsewhere, Headscale setup | Home NAT behind CGNAT | low |
+| **C. B + test server blossom** (Michael's existing server, no client workloads) as a "remote Friend" over Headscale | Real WAN, a node that really is elsewhere, Headscale setup, an always-on repair agent | Home NAT behind CGNAT | none (existing server) |
 | **D. Android device as a test node** (`graviton-node` cross-compiled, run in Termux) | Node code builds and runs on ARM; a node that really disappears (Doze, Wi-Fi off) | Nothing about product use: decision 3 says Android is **never a storage node** in the product | none |
 
-**Recommendation:** A and B from M2 on, C in M3 if a real WAN test is wanted. D only as an optional lab experiment, clearly outside the product (decision 3 stays). The Android devices are more useful for the **M0 spike** (run the cross-compiled core on a real phone) and later as clients.
+**Decided 2026-12-02:** A and B from M2 on, C with **blossom** in M3 (instead of renting servers). D only as an optional lab experiment, clearly outside the product (decision 3 stays). The Android devices are more useful for the **M0 spike** (run the cross-compiled core on a real phone) and later as clients.
 
 **Formats are built for the full system even if the prototype uses a small part.** Shard headers, node ids, signed references and the key hierarchy follow the specs from M1, so prototype data does not force a format break later. Prototype repositories are still declared **throwaway**: no user data that exists only there.
 
@@ -68,7 +68,7 @@ Available hardware today: one Windows PC (Mithra) and two Android devices. The p
 ┌──────────────▼───────────────┐   HTTP over    └──────────────────────────┘
 │ graviton-agent               │  local network     × 4 (containers on
 │  scheduler, job queue,       ├──────────────►        Mithra, optionally
-│  progress events             │                        rented servers)
+│  progress events             │                        1 on blossom)
 ├──────────────────────────────┤
 │ graviton-core (library)      │  also used by graviton-cli
 │  rustic_core backend         │
@@ -195,7 +195,7 @@ Each milestone ends with something runnable and a short demo note in the reposit
 
 - Node containers on Mithra behind simulated links (setup B, section 2.1): latency, bandwidth limits, packet loss, disconnects.
 - Node pairing; address book node id → transport address (container address, later tailnet name).
-- Optional: 1–2 rented servers as remote nodes over Headscale (setup C).
+- Move one node to the test server **blossom** over Headscale (setup C). blossom runs other services, so the node runs as a container with CPU/memory/disk limits, its own volume and a dedicated data quota, reachable only over the tailnet.
 - Measurements: time for 50 GB initial backup and full restore at simulated home upstream speeds.
 - Key-derived locator and recovery from recovery code in Windows Sandbox or a fresh VM (demo step 5).
 - **Exit:** demo steps 1, 2 and 5 under simulated network conditions.
@@ -203,7 +203,7 @@ Each milestone ends with something runnable and a short demo note in the reposit
 ### M4 Check and repair (1–2 weeks)
 
 - Periodic challenges, node health, lazy repair threshold (repair when fewer than 7 of 8 shards are healthy).
-- Repair/verify capability delegated to one node acting as repair agent (stands in for the Cloud tier, decision 2): it repairs while the owner's client is stopped. On one PC this is a separate container; with setup C, a rented server.
+- Repair/verify capability delegated to one node acting as repair agent (stands in for the Cloud tier, decision 2): it repairs while the owner's client is stopped. On one PC this is a separate container; in M3 and M4 it runs on blossom, which is always on.
 - Fault injection scripts: kill nodes, flip bytes, wipe a node, replace a node.
 - Stock `restic check`/`restore` in CI (D7).
 - **Exit:** demo steps 3, 4 and 6.
@@ -240,7 +240,7 @@ Each milestone ends with something runnable and a short demo note in the reposit
 | # | Decision | Impact on the prototype |
 |---|---|---|
 | 1 | Sharing per library, revocation by re-encryption | **Low.** No sharing in the prototype, but the key hierarchy spec (M1) is written for libraries. |
-| 2 | Repair by default on the Cloud tier (**confirmed**) | **Medium.** No Cloud tier yet; a separate node container (or rented server) plays the delegated repair agent. |
+| 2 | Repair by default on the Cloud tier (**confirmed**) | **Medium.** No Cloud tier yet; a separate node container on blossom plays the delegated repair agent. |
 | 3 | Android client only | **Low.** No Android in the prototype; the spike still builds the core for Android once. |
 | 4 | Files on demand: Windows + Android first | **None** for the prototype; affects stripe size choices in M1. |
 | 5 | Hot replica on Cloud | **None** for the prototype. |
@@ -257,5 +257,4 @@ Each milestone ends with something runnable and a short demo note in the reposit
 
 ## 9. Open points for Michael
 
-1. Test setup: containers on Mithra only (A + B), or also 1–2 rented servers (C)? Needed before M3.
-2. Android as a lab test node (setup D): yes or no. Optional.
+1. Android as a lab test node (setup D): yes or no. Optional.
