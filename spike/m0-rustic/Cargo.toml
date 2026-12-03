@@ -1,0 +1,23 @@
+[package]
+name = "m0-spike"
+version = "0.0.0"
+edition = "2024"
+publish = false
+license = "AGPL-3.0-only"
+description = "M0 spike: rustic_core as base for Graviton (throwaway code)"
+
+# Standalone, not part of a workspace.
+[workspace]
+
+[dependencies]
+rustic_core = "=0.14.0"
+aes256ctr_poly1305aes = "0.2"
+anyhow = "1"
+bytes = "1"
+serde_json = "1"
+sha2 = "0.10"
+hex = "0.4"
+rand = "0.9"
+
+[profile.release]
+debug = false

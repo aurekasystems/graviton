@@ -1,6 +1,6 @@
 # Friends Prototype: Plan and Milestones
 
-> Version 0.2, December 2026 (v0.2: test setup on a single PC plus test server blossom, UI stack decided (Tauri 2 + Svelte), decisions 2 and 7 confirmed). Plan, no code yet. Builds on [threat-model.md](threat-model.md), [evaluation-core.md](evaluation-core.md), [architecture-risks.md](architecture-risks.md) (v0.2) and [architecture-desktop.md](architecture-desktop.md).
+> Version 0.3, December 2026 (v0.2: test setup on a single PC plus test server blossom, UI stack decided (Tauri 2 + Svelte), decisions 2 and 7 confirmed; v0.3: M0 spike done with a go for rustic_core, see [spike-results.md](spike-results.md); Android left out for now). Builds on [threat-model.md](threat-model.md), [evaluation-core.md](evaluation-core.md), [architecture-risks.md](architecture-risks.md) (v0.2) and [architecture-desktop.md](architecture-desktop.md).
 
 ## TL;DR
 
@@ -49,9 +49,9 @@ Available hardware today: one Windows PC (Mithra) and two Android devices. The p
 | **A. 4 node containers on Mithra** (Docker Desktop/WSL 2), each with its own volume, ideally on two physical disks | Everything in the demo: EC, offline nodes, bit rot, repair, recovery, challenges, tray app | Real upstream bandwidth, NAT, independent failures (one PC failing takes all nodes) | none |
 | **B. A + network simulation** (Toxiproxy or `tc netem` in WSL: latency, 20–40 Mbit/s limit, packet loss, disconnects) | Behaviour behind slow home upstreams, hedged reads, resumable uploads (D8) | Real-world NAT | none |
 | **C. B + test server blossom** (Michael's existing server, no client workloads) as a "remote Friend" over Headscale | Real WAN, a node that really is elsewhere, Headscale setup, an always-on repair agent | Home NAT behind CGNAT | none (existing server) |
-| **D. Android device as a test node** (`graviton-node` cross-compiled, run in Termux) | Node code builds and runs on ARM; a node that really disappears (Doze, Wi-Fi off) | Nothing about product use: decision 3 says Android is **never a storage node** in the product | none |
+| ~~**D. Android device as a test node**~~ (dropped 2026-12-03) | – | – | – |
 
-**Decided 2026-12-02:** A and B from M2 on, C with **blossom** in M3 (instead of renting servers). D only as an optional lab experiment, clearly outside the product (decision 3 stays). The Android devices are more useful for the **M0 spike** (run the cross-compiled core on a real phone) and later as clients.
+**Decided 2026-12-02:** A and B from M2 on, C with **blossom** in M3 (instead of renting servers). **Decided 2026-12-03:** Android is left out of the prototype entirely for now: no lab node (D), no Android build in the spike. Decision 3 (Android is a client only) stays.
 
 **Formats are built for the full system even if the prototype uses a small part.** Shard headers, node ids, signed references and the key hierarchy follow the specs from M1, so prototype data does not force a format break later. Prototype repositories are still declared **throwaway**: no user data that exists only there.
 
@@ -173,9 +173,10 @@ Each milestone ends with something runnable and a short demo note in the reposit
 
 - rustic_core with a custom backend writing to two local directories; partial reads; prune behaviour.
 - Write trees/blobs and an own commit object without rustic's snapshot command; stock restic tolerates the extra objects.
-- One `aarch64-linux-android` build of the dependency tree (cargo-ndk).
+- ~~One `aarch64-linux-android` build of the dependency tree (cargo-ndk).~~ Dropped 2026-12-03 (Android left out for now); stays an open risk before Android client work.
 - Index memory for a repository with about one million blobs.
 - **Exit:** go/no-go for rustic_core, written up in `docs/spike-results.md`.
+- **Done 2026-12-03: GO.** Results and five inputs for M1 in [spike-results.md](spike-results.md); code in `spike/m0-rustic/`.
 
 ### M1 Specs (1 week)
 
@@ -241,7 +242,7 @@ Each milestone ends with something runnable and a short demo note in the reposit
 |---|---|---|
 | 1 | Sharing per library, revocation by re-encryption | **Low.** No sharing in the prototype, but the key hierarchy spec (M1) is written for libraries. |
 | 2 | Repair by default on the Cloud tier (**confirmed**) | **Medium.** No Cloud tier yet; a separate node container on blossom plays the delegated repair agent. |
-| 3 | Android client only | **Low.** No Android in the prototype; the spike still builds the core for Android once. |
+| 3 | Android client only | **None** for now. No Android in the prototype, also no Android build in the spike (2026-12-03). |
 | 4 | Files on demand: Windows + Android first | **None** for the prototype; affects stripe size choices in M1. |
 | 5 | Hot replica on Cloud | **None** for the prototype. |
 | 6 | No cross-tier credits in v1 | **None.** The node protocol carries no credit semantics either way. |
@@ -257,4 +258,4 @@ Each milestone ends with something runnable and a short demo note in the reposit
 
 ## 9. Open points for Michael
 
-1. Android as a lab test node (setup D): yes or no. Optional.
+None at the moment. (Android lab node: no, decided 2026-12-03.)
