@@ -107,7 +107,7 @@ A pure function picks nodes for the 8 shards: at most 2 shards per node, spread 
 
 ### G6. Upload
 
-Each shard is sent with a signed `PUT` to its node. The node recomputes the bao root, compares it with the one the client announced, stores the shard and answers. The write counts as done when at least 6 of 8 shards are stored (`k + 2`); missing ones are queued for repair and the status shows "degraded".
+Each shard is sent with a signed `PUT` to its node. The node recomputes the bao root, compares it with the one the client announced, stores the shard and answers. How many shards must be stored before the write counts as done depends on the library's security level: 6 of 8 (`k + 2`) in the default level "Standard", all 8 in "Strict" (protocol-shards.md §7.4). Missing ones are queued for repair and the status shows "degraded".
 
 ### G7. Catalog
 
@@ -131,7 +131,7 @@ For our 1.2 GiB folder at 4-of-8 on 4 nodes, each node stores about 600 MiB: abo
 
 ### R1. Open the library
 
-The agent loads the library secret from the OS keystore (Windows Credential Manager), derives the naming and content keys, and reads K2 and the restic master key from the library vault (key-hierarchy.md §4). On a fresh machine it gets there via the recovery code instead (key-hierarchy.md §7). No password and no scrypt on the normal path.
+The agent loads the library secret from the OS keystore (Windows Credential Manager), derives the naming and content keys, and reads K2 and the restic master key from the library vault (key-hierarchy.md §4). On a fresh machine it gets there via the 24-word recovery code instead (key-hierarchy.md §8.3). No password and no scrypt on the normal path.
 
 ### R2. Fetch and check the references
 

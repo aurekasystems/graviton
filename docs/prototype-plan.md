@@ -89,7 +89,7 @@ Available hardware today: one Windows PC (Mithra) and two Android devices. The p
 - **Placement.** Pure, tested function: at most 2 shards per node for 4-of-8 on 4 nodes; tier-aware signature already (all nodes are tier "Friends" for now).
 - **Catalog.** Which shard is on which node id, plus the BLAKE3/bao root per shard. Encrypted with the **repair/verify key** (K2), not the content key, and stored as a replicated object.
 - **Signed references (D4).** Catalog pointer and snapshot head: signed by the device key, monotonic counter, client remembers the highest counter seen and rejects rollbacks.
-- **Keys (K1, K3).** Random library master key, wrapped for the device key (X25519). Account root key wraps the library keys (assumes decision 7). Recovery kit = account root key as recovery code + format version, **no node list**. Discovery via a locator derived from the key that nodes index.
+- **Keys (K1, K3).** Random library master key, wrapped for the device key (hybrid X-Wing: X25519 + ML-KEM-768, decided 2026-12-04). Account root key wraps the library keys (assumes decision 7). Recovery kit = account root key as 24-word recovery code, **no node list**; optional for private, required for company accounts (key-hierarchy.md §8.4). Discovery via a locator derived from the key that nodes index.
 - **Resumable API (D8).** Every upload step idempotent, progress persisted in a local SQLite state file. Not needed for Windows, but cheap now and required for Android later.
 
 ### 3.2 graviton-node
@@ -247,7 +247,7 @@ Each milestone ends with something runnable and a short demo note in the reposit
 | 4 | Files on demand: Windows + Android first | **None** for the prototype; affects stripe size choices in M1. |
 | 5 | Hot replica on Cloud | **None** for the prototype. |
 | 6 | No cross-tier credits in v1 | **None.** The node protocol carries no credit semantics either way. |
-| 7 | Mandatory recovery code, account keyring, org recovery key (**confirmed**) | **High.** The recovery kit and account root key are part of M1 and demo step 5. |
+| 7 | Account keyring, org recovery key (**confirmed**); recovery code mandatory only for company accounts, optional for private ones (changed 2026-12-04) | **High.** The recovery kit and account root key are part of M1 and demo step 5. |
 
 ## 8. Risks for the prototype itself
 

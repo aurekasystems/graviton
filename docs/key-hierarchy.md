@@ -1,10 +1,11 @@
 # Key Hierarchy
 
-> Version 0.1, December 2026. M1 spec, part of [prototype-plan.md](prototype-plan.md). Implements rules K1–K4 and the account keyring / organization recovery key from [architecture-risks.md](architecture-risks.md) section 9.6 (decision 7, confirmed 2026-12-02). Uses the formats in [protocol-shards.md](protocol-shards.md). Walkthrough: [data-path.md](data-path.md).
+> Version 0.2, December 2026 (v0.2: Michael's answers of 2026-12-04: hybrid post-quantum wraps, 24-word recovery code, ARK on devices with the paper kit optional for private users). M1 spec, part of [prototype-plan.md](prototype-plan.md). Implements rules K1–K4 and the account keyring / organization recovery key from [architecture-risks.md](architecture-risks.md) section 9.6 (decision 7, confirmed 2026-12-02). Uses the formats in [protocol-shards.md](protocol-shards.md). Walkthrough: [data-path.md](data-path.md).
 
 ## TL;DR
 
-- **One secret to recover:** the random **account root key** (ARK, 256 bit). The printed recovery kit holds only the ARK and a format version (K3). No password, no node list.
+- **One secret to recover:** the random **account root key** (ARK, 256 bit). It lives on the user's devices, so private users never have to handle a key. The optional printed recovery kit holds it as **24 words** plus nothing else (K3): no password, no node list.
+- **Post-quantum from the start:** all public-key wraps use the hybrid KEM **X-Wing (X25519 + ML-KEM-768)**. Everything else is symmetric.
 - Each library has a random **library secret** (LS). Everything a library needs is derived from it or stored encrypted next to it. The restic master key is random (made by rustic at init) and stored wrapped; rustic is opened with it directly, so there is **no scrypt on the normal path** (spike finding 5).
 - Devices get libraries through **wraps to their own public key** (K1). A stolen device exposes the libraries it was given, not the account.
 - **Reading and writing are separate (K4).** Encryption decides who can read; ed25519 signatures checked by nodes decide who can write, publish refs or request deletion. A library's member list is signed by its admin key.
@@ -17,7 +18,7 @@
  Recovery kit (paper)                     Device (OS keystore)
  ┌──────────────────┐                     ┌──────────────────────────────┐
  │ ARK (256 bit)    │                     │ device signing key (ed25519) │
- │ format version   │                     │ device KEM key (X25519 …)    │
+ │ format version   │                     │ device KEM key (X-Wing)      │
  └────────┬─────────┘                     │ cached: ARK (primary only),  │
           │ derive                        │         LS per library        │
           ▼                               └──────────────┬───────────────┘
@@ -49,7 +50,7 @@
 |---|---|---|
 | Hashing, KDF, keyed hash, Merkle tree | BLAKE3 (`derive_key`, `keyed_hash`), bao | `blake3`, `bao-tree` |
 | Signatures | ed25519 | `ed25519-dalek` |
-| Public-key wrapping | HPKE (RFC 9180), base mode, KEM see open question 1, HKDF-SHA256, ChaCha20-Poly1305 | `hpke` |
+| Public-key wrapping | HPKE (RFC 9180), base mode, KEM **X-Wing** (X25519 + ML-KEM-768, hybrid), HKDF-SHA256, ChaCha20-Poly1305 | `x-wing` (on `ml-kem`) with an RFC 9180 key schedule; crate choice reviewed before real data (§11) |
 | Graviton objects | XChaCha20-Poly1305, random 24-byte nonce | `chacha20poly1305` |
 | Engine content | restic format: AES-256-CTR + Poly1305-AES; scrypt only in restic key files | `rustic_core` |
 | Randomness | OS CSPRNG | `getrandom` |
@@ -59,7 +60,8 @@ All derivations use `BLAKE3::derive_key(context, input_key)` with contexts `"aur
 ## 3. Account root key (ARK)
 
 - 32 bytes from the OS CSPRNG, created at account setup. Never derived from a password.
-- Stored on the user's **primary device(s)** in the OS keystore (Windows Credential Manager / DPAPI in the prototype) and on paper (recovery kit, §8). Secondary devices do not need it.
+- **Decided 2026-12-04:** stored on the user's **primary device(s)** in the OS keystore (Windows Credential Manager / DPAPI in the prototype) by default. Private users never see or type a key during normal use. Secondary devices do not need it.
+- Additional, optional copies (§8.4): the printed recovery kit (offered at setup, required for company accounts) and, later, Friends recovery.
 - Derived keys:
 
 | Key | Derivation | Used for |
@@ -125,7 +127,7 @@ MemberList {
 Each device has:
 
 - a **signing key** (ed25519), whose public key is the device id;
-- a **KEM key pair** for HPKE (see open question 1);
+- a **KEM key pair** (X-Wing) for HPKE;
 
 both created on the device and kept in the OS keystore (prototype: Windows Credential Manager, DPAPI-protected; later Android Keystore, macOS Keychain).
 
@@ -158,15 +160,17 @@ It holds the library secrets directly (the ARK "wraps the keys of all libraries"
 
 ### 8.2 Recovery kit
 
-Printed once at setup (mandatory, decision 7) and shown again on request. Contents:
+Offered at setup and available any time later; **optional for private accounts, required for company accounts** (§8.4). Contents:
 
-- **Recovery code**: `version (1 B) ‖ ARK (32 B) ‖ checksum (2 B, first bytes of BLAKE3)`, written as Crockford base32 in groups of four: 56 characters in 14 groups. The checksum catches typos before any network access.
+- **Recovery code: 24 words (decided 2026-12-04).** 256 bits of ARK plus an 8-bit checksum = 264 bits = 24 words of 11 bits each from a fixed list of 2,048 words. Same security as the 56-character form (the same 256 bits), easier to write down and to type back, and typos are easy to spot because only list words are valid.
+  - Word list v1: the BIP-39 English list (well tested: words are unique in their first four letters). A German list can be added later as a second list version.
+  - The checksum is **not** BIP-39's SHA-256 checksum but the first 8 bits of `KDF("recovery code v1", ARK)`. It catches typos, encodes the format version (a v2 code fails the v1 check), and stops the words from being accepted by cryptocurrency wallets by mistake.
 - Human text: what this is, that it opens all libraries of the account, where to keep it, and that the recovering person needs the address of **one** node (a Friend's).
 - No node list, no library list, no password (K3).
 
 ### 8.3 Recovery, step by step (demo step 5)
 
-1. User types the recovery code on a fresh machine and the address of one node. The client checks the checksum and version → ARK.
+1. User types the 24 words on a fresh machine and the address of one node. The client checks the words and the checksum → ARK.
 2. Derive account key and keyring key; compute the locator.
 3. Handshake with the node (protocol-shards.md §7.2), `GET /v1/locators/{locator}` → account ref. Verify signature and locator binding.
 4. Fetch the keyring object (from that node or the nodes in `hints`), decrypt it → list of libraries with LS and admin key.
@@ -176,6 +180,21 @@ Printed once at setup (mandatory, decision 7) and shown again on request. Conten
 
 No coordinator, no copied configuration. If the vault cannot be read for some reason, step 5 falls back to the escape-hatch password and the restic key file.
 
+### 8.4 Recovery levels (decided 2026-12-04)
+
+Michael's input: in a professional setting someone will write a code on paper; private users do not care about keys, and making them handle one raises the entry barrier too much. Therefore:
+
+| Account type | ARK on devices | Paper kit (24 words) | Friends recovery (later) |
+|---|---|---|---|
+| Private | yes (default) | offered, optional | default once available |
+| Company | yes | **required** at setup, plus org recovery key for company libraries (§7) | optional |
+
+Consequence to show honestly in the UI: a private user **without** paper kit and without Friends recovery loses the account when **all** devices holding the ARK are lost. The app therefore nudges (without forcing) towards a second device or the paper kit, and shows the recovery state on the status screen.
+
+**Friends recovery** (architecture-risks 9.6, not in the prototype): the ARK is split with Shamir t-of-m (e.g. 2-of-3) and each share is wrapped to one Friend's KEM key (X-Wing). A Friend releases the share only after confirming the request out of band (the user calls them). The share format gets its own Graviton object kind; adding it later needs no change to the formats in this document, because it only adds another copy of the ARK.
+
+This changes decision 7 ("mandatory recovery code") for private accounts: the code becomes optional, the account keyring and organization recovery key stay as confirmed.
+
 ## 9. Lifecycle
 
 | Event | What happens | Reversible? |
@@ -183,8 +202,8 @@ No coordinator, no copied configuration. If the vault cannot be read for some re
 | Device lost or stolen | Remove from member list (stops writes and deletes at once), remove its keyset entry. It can still read what it already had and, with LS, shards it can obtain; **full read revocation = re-encrypt into a new library** (decision 1). | yes |
 | Repair agent replaced | Remove from member list, rotate K2. | yes |
 | Admin key rotation | New member list with `admin_chain` entry signed by the old key. Library id stays. | yes |
-| Recovery code lost, device still there | Print a new kit (same ARK). For real rotation: new ARK, re-encrypt keyring, new locator. | yes |
-| Recovery code and all primary devices lost | Account lost. | no |
+| Paper kit lost, device still there | Print a new kit (same ARK). For real rotation: new ARK, re-encrypt keyring, new locator. | yes |
+| All devices holding the ARK lost, and no paper kit or Friends recovery | Account lost (shown as a risk in the app, §8.4). | no |
 | ARK compromised | New ARK and keyring; libraries are safe only if LS is rotated too (new libraries). | partly |
 
 ## 10. Local key storage (prototype, Windows)
@@ -193,8 +212,15 @@ No coordinator, no copied configuration. If the vault cannot be read for some re
 - The agent process owns all keys; the tray app holds none (architecture-desktop.md).
 - rustic's local cache contains only encrypted index and snapshot files; its location is chosen by the agent.
 
-## 11. Open points
+## 11. Decisions of 2026-12-04 and remaining open points
 
-1. **Post-quantum wraps.** Content is encrypted symmetrically (AES-256, XChaCha20), which is considered safe against quantum computers. The **wraps** (keysets, K2 delegation) use a KEM, and a node could store them today and break them later ("harvest now, decrypt later"). Proposal: hybrid **X25519 + ML-KEM-768** as the KEM from the start (`kem_id` field allows it), if a reviewed Rust implementation is ready in time; otherwise X25519 in the prototype and hybrid before any real user data. The account path (ARK, keyring) is purely symmetric and not affected.
-2. **Recovery code format.** Crockford base32 in groups (proposed, language-neutral) or 24 words (BIP-39 style; there is no official German word list).
-3. **Does the ARK live on primary devices, or only on paper?** Proposed: on primary devices (convenient enrollment of new devices, matches 9.6). Paper-only is safer against device theft but makes adding a device require the kit.
+Decided (Michael, 2026-12-04):
+
+1. **Post-quantum wraps: yes, hybrid from the start.** Content is encrypted symmetrically (AES-256, XChaCha20) and is considered safe against quantum computers. The wraps (keysets, K2 delegation, later Friends recovery shares) would otherwise be open to "harvest now, decrypt later". KEM: **X-Wing** (X25519 + ML-KEM-768); an attacker has to break both. The `kem_id` field keeps room for a successor. Before any real user data: review the Rust crates (`x-wing` follows an IETF draft, `ml-kem` implements FIPS 203) and pin a version with test vectors.
+2. **Recovery code: 24 words** (§8.2).
+3. **ARK on devices by default, paper kit optional for private and required for company accounts** (§8.4).
+
+Still open:
+
+- **Friends recovery** design details (threshold, how a Friend confirms a request). Not needed for the prototype.
+- **German word list** for the recovery code, or English only.

@@ -1,6 +1,6 @@
 # Shard Format and Node Protocol
 
-> Version 0.1, December 2026. M1 spec, part of [prototype-plan.md](prototype-plan.md). Implements rules D1–D5 and D9 from [architecture-risks.md](architecture-risks.md) and spike findings 1–4 from [spike-results.md](spike-results.md). Keys and signers: [key-hierarchy.md](key-hierarchy.md). Walkthrough: [data-path.md](data-path.md).
+> Version 0.2, December 2026 (v0.2: write threshold as a per-library security level, decided 2026-12-04). M1 spec, part of [prototype-plan.md](prototype-plan.md). Implements rules D1–D5 and D9 from [architecture-risks.md](architecture-risks.md) and spike findings 1–4 from [spike-results.md](spike-results.md). Keys and signers: [key-hierarchy.md](key-hierarchy.md). Walkthrough: [data-path.md](data-path.md).
 
 **These are the irreversible parts.** Everything a node stores and everything a catalog entry refers to follows this document. Prototype repositories are throwaway, but the formats are meant to stay.
 
@@ -125,7 +125,7 @@ place(object_id, k, n, candidates: [(node_id, tier, healthy, free_bytes)], limit
 - Shards `0 … n−1` are assigned in score order, round-robin, while respecting `limits`:
   - `max_per_node` (prototype: 2 for 4-of-8 on 4 nodes, so any 2 nodes may be offline);
   - `max_per_tier = n − k` (tier principle: no tier may be required). In the prototype all nodes are tier Friends and this limit is not reachable; the signature is tier-aware already.
-- Unhealthy or full nodes are skipped. If the limits cannot be met with the healthy candidates, the function returns the best partial placement and the caller decides (§7.4: a write needs at least `k + 2` shards).
+- Unhealthy or full nodes are skipped. If the limits cannot be met with the healthy candidates, the function returns the best partial placement and the caller decides (§7.4: the library's security level sets how many shards a write needs).
 
 ## 7. Node protocol
 
@@ -182,7 +182,14 @@ Errors: JSON `{ code, message }` with HTTP status 400 (malformed), 401 (signatur
 ### 7.4 Shard semantics
 
 - **Immutable.** `PUT` of an existing shard key with the same root returns 200 (idempotent); with another root 409. There is no overwrite.
-- **Write success** (client side): an object counts as stored when at least `k + 2` of its `n` shards are acknowledged (prototype: 6 of 8) and placement limits hold for the stored ones. Missing shards are queued for repair; the library shows as degraded. Replicated objects need 2 of 3.
+- **Write success** (client side) depends on the library's **security level** (decided 2026-12-04: configurable, per library, shown in the settings):
+
+  | Level | Erasure-coded object counts as stored at | Replicated object | 4-of-8 example | Behaviour with one of 4 nodes down |
+  |---|---|---|---|---|
+  | **Standard** (default) | `k + 2` shards | 2 of 3 | 6 of 8 | backup completes, library shows "degraded" until repair places the missing shards |
+  | **Strict** | all `n` shards | 3 of 3 | 8 of 8 | backup waits for the node (resumable, D8) and reports "waiting" instead of success |
+
+  In both levels the stored shards must respect the placement limits, and missing shards are queued for repair. A level below `k + 2` is deliberately not offered: with `k + 1` a single further node loss could leave data with exactly `k` shards and no margin for a bad shard. The level is client policy, not a format field, so it can change at any time without touching stored data.
 - **Upload order** for one backup: data objects → engine index → engine snapshot → commit object → catalog segment → refs (data-path.md G8). A crash leaves unreferenced objects, never dangling refs.
 - **Quota** per library on each node. A full node answers 413; the client places elsewhere.
 
@@ -305,5 +312,4 @@ Commit {
 ## 11. Open points
 
 - **Stripe size for files on demand.** 1 MiB stripes at 4-of-8 mean 256 KiB pieces. Hydrating a small file reads at least one piece per involved data shard. Fine for backup; to be measured before files on demand (per-object parameter, reversible).
-- **`k + 2` write threshold** vs. requiring all `n` shards before a backup reports success. `k + 2` keeps backups running with one node down; it is a policy value, reversible.
 - **Catalog growth.** Union of append-only segments is simple; compaction rules are only sketched. Reversible, but the entry types in 9.1 are format.
