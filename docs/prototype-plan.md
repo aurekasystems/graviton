@@ -1,6 +1,6 @@
 # Friends Prototype: Plan and Milestones
 
-> Version 0.3, December 2026 (v0.2: test setup on a single PC plus test server blossom, UI stack decided (Tauri 2 + Svelte), decisions 2 and 7 confirmed; v0.3: M0 spike done with a go for rustic_core, see [spike-results.md](spike-results.md); Android left out for now). Builds on [threat-model.md](threat-model.md), [evaluation-core.md](evaluation-core.md), [architecture-risks.md](architecture-risks.md) (v0.2) and [architecture-desktop.md](architecture-desktop.md).
+> Version 0.3, December 2026 (v0.2: test setup on a single PC plus test server blossom, UI stack decided (Tauri 2 + Svelte), decisions 2 and 7 confirmed; v0.3: M0 spike done with a go for rustic_core, see [spike-results.md](spike-results.md); Android left out for now; v0.4: M1 specs drafted, rustic_core wrapped behind our own interfaces). Builds on [threat-model.md](threat-model.md), [evaluation-core.md](evaluation-core.md), [architecture-risks.md](architecture-risks.md) (v0.2) and [architecture-desktop.md](architecture-desktop.md).
 
 ## TL;DR
 
@@ -183,6 +183,7 @@ Each milestone ends with something runnable and a short demo note in the reposit
 - `docs/protocol-shards.md`: shard header (D2), object ids, stripe layout, node protocol with handshake and versioning (D5), node ids (D9), challenge format, tombstones.
 - `docs/key-hierarchy.md`: library key, device wrapping, account root key, repair/verify capability, write capability, recovery kit and locator (K1–K4).
 - **Exit:** Michael has reviewed both; prototype code starts only after that. These are the irreversible parts.
+- **Drafted 2026-12-04:** [protocol-shards.md](protocol-shards.md), [key-hierarchy.md](key-hierarchy.md), plus [core-layers.md](core-layers.md) (the boundary around rustic_core: `BackupEngine` above, `ObjectStore` below; decided 2026-12-04: no rewrite from scratch, rustic_core stays swappable) and [data-path.md](data-path.md) (step-by-step walkthrough of backup and restore through rustic_core and our layers).
 
 ### M2 Core and node, local (2–3 weeks)
 
